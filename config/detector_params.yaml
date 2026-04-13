@@ -1,0 +1,32 @@
+# handeye_calibration/config/detector_params.yaml
+
+board_detector_node:
+  ros__parameters:
+    # ==========================================
+    # 1. 话题与坐标系配置 (需要根据你的真实相机修改)
+    # ==========================================
+    image_topic: "/camera/color/image_raw"      # 相机图像话题
+    camera_info_topic: "/camera/color/camera_info" # 相机内参话题
+    camera_frame: "camera_color_optical_frame"  # 相机光心坐标系名称
+    board_frame: "calibration_board"            # 我们即将发布的标定板 TF 名称
+
+    # ==========================================
+    # 2. 标定板选择
+    # ==========================================
+    # 可选值: 'apriltag', 'checkerboard'
+    board_type: "apriltag" 
+
+    # ==========================================
+    # 3. 具体标定板参数字典 (策略模式的输入)
+    # ==========================================
+    board_params:
+      # AprilTag 参数
+      apriltag:
+        family: "tag36h11"
+        size_m: 0.04  # 【极其重要】这是 Tag 黑色正方形边长（单位：米）
+      
+      # 棋盘格参数 (作为冗余保留，目前用不到)
+      checkerboard:
+        rows: 6
+        cols: 9
+        square_size_m: 0.02
