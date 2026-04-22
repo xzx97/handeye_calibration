@@ -54,3 +54,6 @@ pyrightconfig.json
 # ==========================================
 .DS_Store
 Thumbs.db
+
+
+**/*dataset*/
