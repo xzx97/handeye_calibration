@@ -365,7 +365,9 @@ class MainWindow(QMainWindow):
             json.dump(self.records_data, f, indent=2)
 
         self.log_msg(f"✅ 成功采集第 {self.sample_id} 帧 -> {image_filename}")
-        self.log_msg(f"   真值平移: [{translation['x']}, {translation['y']}, {translation['z']}]")
+        self.log_msg(f"   末端平移: [{translation['x']}, {translation['y']}, {translation['z']}]")
+        self.log_msg(f"   末端旋转: {rotation_matrix}")
+
         
         self.sample_id += 1
         self.btn_capture.setEnabled(True) # 恢复按钮状态
