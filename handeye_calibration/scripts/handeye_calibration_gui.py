@@ -12,6 +12,8 @@ import rclpy
 from rclpy.node import Node
 from sensor_msgs.msg import Image, CameraInfo
 from cv_bridge import CvBridge
+# 🌟 新增：引入你的真实机械臂服务类型
+from marvin_interfaces.srv import GetEndEffectorMatrix
 
 from PyQt5.QtWidgets import QApplication, QMainWindow, QLabel, QPushButton, QVBoxLayout, QWidget, QTextEdit
 from PyQt5.QtCore import QThread, pyqtSignal, Qt
@@ -25,6 +27,10 @@ class Ros2NodeThread(QThread):
     update_frame_signal = pyqtSignal(np.ndarray, np.ndarray)
     # 定义信号：发送解析好的相机内参字典
     camera_info_signal = pyqtSignal(dict)
+
+    # 🌟 新增信号：当成功获取到真实的机械臂位姿和图像时，通知主线程保存
+    # 参数：(纯净原图, translation字典, rotation_matrix列表)
+    capture_success_signal = pyqtSignal(np.ndarray, dict, list)
 
     def __init__(self, config_path):
         super().__init__()
@@ -46,6 +52,9 @@ class Ros2NodeThread(QThread):
         # 订阅图像与内参话题
         self.sub_img = self.node.create_subscription(Image, self.image_topic, self.image_callback, 10)
         self.sub_info = self.node.create_subscription(CameraInfo, self.camera_info_topic, self.info_callback, 10)
+
+        # 🌟 新增：创建机械臂真实位姿获取的 Service Client
+        self.pose_client = self.node.create_client(GetEndEffectorMatrix, '/get_end_effector_matrix')
         
         self.latest_raw_image = None
         self.info_extracted = False
@@ -89,6 +98,73 @@ class Ros2NodeThread(QThread):
             
         except Exception as e:
             self.node.get_logger().error(f"提取相机内参失败: {e}")
+
+    # 🌟 新增：异步请求机械臂位姿的逻辑
+    def request_real_pose_and_capture(self):
+        """由 GUI 按钮触发，向 ROS 2 发送异步服务请求"""
+        if self.latest_raw_image is None:
+            self.node.get_logger().error("未收到相机图像，无法采集！")
+            return
+
+        if not self.pose_client.wait_for_service(timeout_sec=2.0):
+            self.node.get_logger().error("机械臂位姿服务 /get_end_effector_matrix 不可用！")
+            return
+
+        # 锁定当前帧图像，防止在等待机械臂数据时图像被刷新
+        captured_image = self.latest_raw_image.copy()
+
+        # 构建请求
+        req = GetEndEffectorMatrix.Request()
+        req.arm_id = 'A'
+
+        # 异步调用并绑定回调
+        future = self.pose_client.call_async(req)
+        future.add_done_callback(
+            lambda f: self._pose_response_callback(f, captured_image)
+        )
+
+
+    def _pose_response_callback(self, future, captured_image):
+        """收到机械臂位姿后的解析回调"""
+        try:
+            response = future.result()
+            
+            # ==========================================
+            # 1. 检查机械臂服务端是否成功处理了请求
+            # ==========================================
+            if not response.success:
+                self.node.get_logger().error(f"❌ 采集失败，机械臂报错: {response.message}")
+                # TODO: 如果你想让前端按钮在失败后重新恢复可点击，
+                # 可以在这里额外发一个 capture_failed_signal 通知 MainWindow 恢复按钮状态
+                return
+            
+            # ==========================================
+            # 2. 解析真实的 4x4 矩阵
+            # ==========================================
+            flat_matrix = response.mat4x4 
+            
+            if len(flat_matrix) != 16:
+                self.node.get_logger().error(f"❌ 采集失败，接收到的矩阵长度异常！期望 16，实际为 {len(flat_matrix)}")
+                return
+
+            # 将 16 个元素转换为 4x4 Numpy 矩阵 (按行排列)
+            T_base2ee = np.array(flat_matrix, dtype=np.float64).reshape(4, 4)
+            
+            # 提取平移 (单位: 米)
+            translation = {
+                "x": round(float(T_base2ee[0, 3]), 6),
+                "y": round(float(T_base2ee[1, 3]), 6),
+                "z": round(float(T_base2ee[2, 3]), 6)
+            }
+            
+            # 提取 3x3 旋转矩阵
+            rotation_matrix = np.round(T_base2ee[:3, :3], 6).tolist()
+            
+            # 通过信号将数据发送给主界面进行文件落盘
+            self.capture_success_signal.emit(captured_image, translation, rotation_matrix)
+            
+        except Exception as e:
+            self.node.get_logger().error(f"解析机械臂位姿过程发生异常: {e}")
 
     def image_callback(self, msg):
         try:
@@ -152,6 +228,9 @@ class MainWindow(QMainWindow):
         self.ros_thread = Ros2NodeThread(self.config_path)
         self.ros_thread.update_frame_signal.connect(self.update_image)
         self.ros_thread.camera_info_signal.connect(self.generate_info_yaml) # 连接内参信号
+        # 🌟 新增：连接采集成功信号，执行最终的文件落盘
+        self.ros_thread.capture_success_signal.connect(self.save_captured_data)
+
         self.ros_thread.start()
 
     def init_dataset_folder(self):
@@ -168,10 +247,11 @@ class MainWindow(QMainWindow):
         self.video_label.setMinimumSize(640, 480)
         layout.addWidget(self.video_label)
 
-        self.btn_capture = QPushButton("📸 采集当前帧 (图像 + 模拟 Base2EE)")
+        # 🌟 修改按钮文字，表明这是真实的物理采集
+        self.btn_capture = QPushButton("📸 采集当前帧 (请求真实机械臂位姿)")
         self.btn_capture.setFixedHeight(50)
         self.btn_capture.setStyleSheet("font-size: 16px; font-weight: bold; background-color: #4CAF50; color: white;")
-        self.btn_capture.clicked.connect(self.capture_data)
+        self.btn_capture.clicked.connect(self.request_capture)
         layout.addWidget(self.btn_capture)
 
         self.log_text = QTextEdit()
@@ -250,6 +330,45 @@ class MainWindow(QMainWindow):
         }
         rotation_matrix = np.round(rmat, 6).tolist()
         return translation, rotation_matrix
+
+    # 🌟 修改：按钮点击后不再直接生成模拟数据，而是通知 ROS 线程去请求真实的 Service
+    def request_capture(self):
+        self.log_msg("⏳ 正在请求真实的机械臂位姿，请稍候...")
+        self.btn_capture.setEnabled(False) # 防抖：请求期间禁用按钮
+        self.ros_thread.request_real_pose_and_capture()
+
+    # 🌟 新增：接收 ROS 线程传回的真实数据并保存
+    def save_captured_data(self, captured_image, translation, rotation_matrix):
+        current_timestamp = time.time()
+        image_filename = f"{self.sample_id:04d}.png"
+        image_path = os.path.join(self.images_dir, image_filename)
+
+        # 1. 保存图像
+        cv2.imwrite(image_path, captured_image)
+
+        # 2. 追加数据到 JSON
+        record_entry = {
+            "id": self.sample_id,
+            "image_file": f"images/{image_filename}",
+            "timestamp_image": current_timestamp,
+            "timestamp_pose": current_timestamp, 
+            "pose": {
+                "translation": translation,
+                "rotation_matrix": rotation_matrix
+            }
+        }
+        
+        self.records_data["records"].append(record_entry)
+        self.records_data["samples_count"] += 1
+
+        with open(self.records_file, 'w') as f:
+            json.dump(self.records_data, f, indent=2)
+
+        self.log_msg(f"✅ 成功采集第 {self.sample_id} 帧 -> {image_filename}")
+        self.log_msg(f"   真值平移: [{translation['x']}, {translation['y']}, {translation['z']}]")
+        
+        self.sample_id += 1
+        self.btn_capture.setEnabled(True) # 恢复按钮状态
 
     def capture_data(self):
         if self.latest_raw_image is None:
