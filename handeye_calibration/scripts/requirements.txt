@@ -1,0 +1,12 @@
+# 强制限制 numpy 版本，防止与 ROS 2 Humble 的 cv_bridge 发生底层的 C++ 扩展崩溃 [cite: 29, 37]
+numpy<2.0.0
+
+# 必须使用无头版本，避免与 PyQt5 抢夺 Qt 平台插件库 [cite: 29]
+opencv-contrib-python-headless
+
+# 核心依赖
+PyQt5
+pyyaml
+pyvista
+
+# 注意：rclpy 和 cv_bridge 不写在这里，它们应通过 ROS 2 的 apt 源安装
