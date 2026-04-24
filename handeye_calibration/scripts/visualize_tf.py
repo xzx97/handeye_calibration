@@ -69,7 +69,7 @@ def visualize_handeye_result(txt_file_path, calib_mode="eye_to_hand"):
     add_coordinate_frame(plotter, T_ref, ref_name, axis_length=0.15, is_reference=True)
     
     # 2. 绘制相机坐标系 (实体)
-    add_coordinate_frame(plotter, T_cam, cam_name, axis_length=0.15, is_reference=False)
+    add_coordinate_frame(plotter, T_cam, cam_name, axis_length=0.05, is_reference=False)
 
     # 3. 用灰色线段连接两个原点，表示平移向量
     line = pv.Line(T_ref[:3, 3], T_cam[:3, 3])

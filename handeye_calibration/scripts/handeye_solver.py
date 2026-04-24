@@ -99,22 +99,26 @@ def main(dataset_dir):
 
         # 2.2 机械臂数据：获取基座到末端的位姿 (从 JSON 解析)
         pose = record['pose']
-        R_base2ee = np.array(pose['rotation_matrix'], dtype=np.float64)
-        t_base2ee = np.array([[pose['translation']['x']], 
+        R_ee2base = np.array(pose['rotation_matrix'], dtype=np.float64)
+        t_ee2base = np.array([[pose['translation']['x']], 
                               [pose['translation']['y']], 
-                              [pose['translation']['z']]], dtype=np.float64)
+                              [pose['translation']['z']]], dtype=np.float64) / 1000.0
 
         # 2.3 核心处理：根据标定模式调整矩阵输入方向
         if calib_type == "eye_in_hand":
             # 眼在手上：算法需要 Gripper 相对于 Base 的位姿
-            R_gripper2base_list.append(R_base2ee)
-            t_gripper2base_list.append(t_base2ee)
-        else:
-            # 眼在手外：算法需要 Base 相对于 Gripper 的位姿 (求逆)
-            R_ee2base = R_base2ee.T
-            t_ee2base = -R_ee2base @ t_base2ee
             R_gripper2base_list.append(R_ee2base)
             t_gripper2base_list.append(t_ee2base)
+        else:
+            # 眼在手外：算法需要 Base 相对于 Gripper 的位姿 (求逆)
+            R_base2ee = R_ee2base.T
+            t_base2ee = -R_base2ee @ t_ee2base
+            R_gripper2base_list.append(R_base2ee)
+            t_gripper2base_list.append(t_base2ee)
+            print(f" === eye_to_hand ===")
+
+            print(f"R_base: {R_base2ee}")
+            print(f"t_base: {t_base2ee}")
 
         R_target2cam_list.append(R_t2c)
         t_target2cam_list.append(t_t2c)
