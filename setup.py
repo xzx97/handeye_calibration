@@ -28,6 +28,7 @@ setup(
         'console_scripts': [
             # 我们未来要注册的两个核心节点，先占位
             'board_detector_node = handeye_calibration.nodes.board_detector_node:main',
+            'apriltag_viz_node = handeye_calibration.nodes.apriltag_viz_node:main',
             # 'calibration_solver_node = handeye_calibration.nodes.calibration_solver_node:main',
         ],
     },

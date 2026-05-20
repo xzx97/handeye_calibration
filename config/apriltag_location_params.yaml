@@ -1,0 +1,30 @@
+# handeye_calibration/config/apriltag_location_params.yaml
+
+apriltag_viz_node:
+  ros__parameters:
+    # ==========================================
+    # 1. 话题配置 (需要根据你的真实相机修改)
+    # ==========================================
+    image_topic: "/camera/color/image_raw"
+    camera_info_topic: "/camera/color/camera_info"
+    
+    # ==========================================
+    # 2. 标定板选择
+    # ==========================================
+    board_type: "apriltag" 
+
+    # ==========================================
+    # 3. 目标位置 (基于相机坐标系, 单位: 米)
+    # ==========================================
+    target_x: 0.04
+    target_y: -0.114
+    target_z: 0.8
+    target_tolerance: 0.01
+
+    # ==========================================
+    # 4. 具体标定板参数字典
+    # ==========================================
+    board_params:
+      apriltag:
+        family: "tag36h11"
+        size_m: 0.04  # Tag 的尺寸，会影响到 3D 投影框的大小
